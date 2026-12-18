@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Controller() {
+    private fun ColumnScope.Controller() {
         val p = pairedWith
         if (p != null) {
             val f = frame
