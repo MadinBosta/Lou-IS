@@ -15,6 +15,8 @@ import java.io.PipedOutputStream
 import java.security.GeneralSecurityException
 
 class CryptoTest {
+    private var serverSas = ""
+
     private fun handshake(clientPsk: String, serverPsk: String): Pair<Handshake.ClientResult?, Exception?> {
         val c2sIn = PipedInputStream(1 shl 16); val c2sOut = PipedOutputStream(c2sIn)
         val s2cIn = PipedInputStream(1 shl 16); val s2cOut = PipedOutputStream(s2cIn)
@@ -24,6 +26,7 @@ class CryptoTest {
                 val inp = DataInputStream(c2sIn); val out = DataOutputStream(s2cOut)
                 val h = Handshake.serverRead(inp)
                 val ch = Handshake.serverFinish(inp, out, h, "srv", "Host", serverPsk.toByteArray())
+                serverSas = ch.sas
                 val m = ch.recv()
                 ch.send(m.reversedArray())
             } catch (e: Exception) { serverErr = e }
@@ -39,11 +42,14 @@ class CryptoTest {
     @Test fun rightSecretWorks() {
         val (r, err) = handshake("123456", "123456")
         assertEquals("srv", r!!.hostId)
+        assertEquals(serverSas, r.ch.sas)
+        assertEquals(4, r.ch.sas.length)
         assertEquals(null, err)
     }
 
     @Test fun wrongSecretFails() {
-        val (_, err) = handshake("123456", "654321")
+        val (r, err) = handshake("123456", "654321")
+        assertTrue(r!!.ch.sas != serverSas || serverSas.isEmpty())
         assertTrue(err is GeneralSecurityException)
     }
 

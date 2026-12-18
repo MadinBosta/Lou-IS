@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
     private var frame by mutableStateOf<Bitmap?>(null)
     private var info by mutableStateOf<RemoteInfo?>(null)
     private var sstate by mutableStateOf("")
+    private var sas by mutableStateOf("")
     private var notice by mutableStateOf("")
     private var codeFor by mutableStateOf<Peer?>(null)
     private var pendingGrant = false
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity() {
                             setFullscreen(true)
                             onDispose { setFullscreen(false) }
                         }
-                        RemoteView(frame, info, sstate, s) { closeSession() }
+                        RemoteView(frame, info, sstate, sas, s) { closeSession() }
                     } else {
                         Column(
                             Modifier.statusBarsPadding().navigationBarsPadding()
@@ -197,7 +198,7 @@ class MainActivity : ComponentActivity() {
 
     private fun connect(p: Peer, key: ByteArray?, code: String?) {
         closeSession()
-        notice = ""; sstate = ""; connectingId = p.id
+        notice = ""; sstate = ""; sas = ""; connectingId = p.id
         wifi = (wifi ?: newWifiLock(this)).also { if (!it.isHeld) it.acquire() }
         val ip = p.host.hostAddress ?: ""
         val s = RemoteSession(
@@ -211,6 +212,7 @@ class MainActivity : ComponentActivity() {
             },
             onFrame = { b -> runOnUiThread { frame = b } },
             onInfo = { i -> runOnUiThread { info = i } },
+            onSas = { v -> runOnUiThread { sas = v } },
             onState = { st ->
                 runOnUiThread {
                     sstate = st
@@ -285,8 +287,9 @@ class MainActivity : ComponentActivity() {
                 title = { Text("Permitir este aparelho?") },
                 text = {
                     Text(
-                        "${r.name} (${r.ip}, ID ${r.cid.take(6)}) quer parear. Depois de aprovado ele poderá " +
-                            "se conectar sempre que você ceder a tela, até você revogar. Só aprove se for seu.",
+                        "${r.name} (${r.ip}, ID ${r.cid.take(6)}) quer parear.\n\nNúmero de verificação: ${r.sas}\n" +
+                            "Só aprove se o outro aparelho mostrar o MESMO número e for seu. Depois de aprovado ele poderá " +
+                            "se conectar sempre que você ceder a tela, até você revogar.",
                     )
                 },
                 confirmButton = { TextButton({ r.result.complete(true) }) { Text("Permitir") } },

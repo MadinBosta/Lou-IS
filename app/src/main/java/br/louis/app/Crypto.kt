@@ -58,6 +58,8 @@ class SecureChannel(
     sendKey: ByteArray,
     recvKey: ByteArray,
     private val maxRecv: Int,
+    /** Número de 4 dígitos que os dois aparelhos mostram: se um MITM estiver no meio, eles diferem. */
+    val sas: String = "",
 ) {
     private val enc = SecretKeySpec(sendKey, "AES")
     private val dec = SecretKeySpec(recvKey, "AES")
@@ -156,9 +158,10 @@ object Handshake {
         clientRaw: ByteArray, serverRaw: ByteArray, isClient: Boolean, maxRecv: Int,
     ): SecureChannel {
         val secret = Crypto.ecdh(priv, peerPub)
-        val okm = Crypto.hkdf(secret + psk, Crypto.sha256(clientRaw + serverRaw), "lou-is v1".toByteArray(), 64)
+        val okm = Crypto.hkdf(secret + psk, Crypto.sha256(clientRaw + serverRaw), "lou-is v1".toByteArray(), 66)
         val c2s = okm.copyOfRange(0, 32)
         val s2c = okm.copyOfRange(32, 64)
-        return if (isClient) SecureChannel(inp, out, c2s, s2c, maxRecv) else SecureChannel(inp, out, s2c, c2s, maxRecv)
+        val sas = "%04d".format((((okm[64].toInt() and 0xFF) shl 8) or (okm[65].toInt() and 0xFF)) % 10000)
+        return if (isClient) SecureChannel(inp, out, c2s, s2c, maxRecv, sas) else SecureChannel(inp, out, s2c, c2s, maxRecv, sas)
     }
 }

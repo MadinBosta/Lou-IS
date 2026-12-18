@@ -35,6 +35,7 @@ class RemoteSession(
     private val onAccepted: (hostId: String, hostName: String, newKey: ByteArray?) -> Unit,
     private val onFrame: (Bitmap) -> Unit,
     private val onInfo: (RemoteInfo) -> Unit,
+    private val onSas: (String) -> Unit,
     private val onState: (String) -> Unit,
 ) {
     @Volatile private var running = true
@@ -49,6 +50,10 @@ class RemoteSession(
         Thread({
             while (running) {
                 val b = frames.poll(500, TimeUnit.MILLISECONDS) ?: continue
+                // um host malicioso poderia mandar um JPEG gigante para estourar a memória
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                if (o.outWidth !in 1..4096 || o.outHeight !in 1..4096 || o.outWidth.toLong() * o.outHeight > 8_000_000L) continue
                 BitmapFactory.decodeByteArray(b, 0, b.size)?.let(onFrame)
             }
         }, "session-decode").apply { isDaemon = true; start() }
@@ -93,6 +98,7 @@ class RemoteSession(
         try {
             val r = Handshake.client(inp, out, if (pairing) Handshake.MODE_PAIR else Handshake.MODE_AUTH, myId, myName, psk)
             ch = r.ch; hostId = r.hostId; hostName = r.hostName
+            if (pairing) onSas(ch.sas)
             ch.send(Proto.READY)
             val reply = ch.recv()
             if (reply.isEmpty()) throw HandshakeFailed()

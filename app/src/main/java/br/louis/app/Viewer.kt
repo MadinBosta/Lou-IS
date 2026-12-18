@@ -34,13 +34,14 @@ fun mapPoint(px: Float, py: Float, boxW: Float, boxH: Float, bw: Int, bh: Int): 
 
 /** Tela cheia: o dedo daqui vira o dedo no outro aparelho, ao vivo. */
 @Composable
-fun RemoteView(frame: Bitmap?, info: RemoteInfo?, state: String, session: RemoteSession, onExit: () -> Unit) {
+fun RemoteView(frame: Bitmap?, info: RemoteInfo?, state: String, sas: String, session: RemoteSession, onExit: () -> Unit) {
     var box by remember { mutableStateOf(IntSize.Zero) }
     val f by rememberUpdatedState(frame)
     val b by rememberUpdatedState(box)
     var typing by remember { mutableStateOf(false) }
 
     val banner = when {
+        sas.isNotEmpty() && info == null -> "Pareando: confirme o número $sas no outro aparelho"
         state == "reconnecting" -> "Reconectando…"
         info != null && !info.sharing -> "Aguardando o outro aparelho ceder a tela"
         info != null && !info.control -> "Somente visualização"

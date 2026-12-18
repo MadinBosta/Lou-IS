@@ -21,10 +21,11 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Pedido de pareamento que o dono do aparelho precisa aprovar na tela. */
-class PairRequest(val name: String, val cid: String, val ip: String) {
+class PairRequest(val name: String, val cid: String, val ip: String, val sas: String) {
     val result = CompletableFuture<Boolean>()
 }
 
@@ -60,6 +61,7 @@ class Client(
 
 /** Lado "controlado": aceita conexões cifradas, mostra a tela e injeta toques. */
 object Host {
+    private const val MAX_CLIENTS = 8
     private var app: Context? = null
     private var server: ServerSocket? = null
     private var discovery: Discovery? = null
@@ -160,6 +162,7 @@ object Host {
 
     private fun fail(ip: String) {
         val now = System.currentTimeMillis()
+        if (fails.size > 1000) fails.entries.removeIf { now - it.value[1] > 60_000 }
         val f = fails.getOrPut(ip) { longArrayOf(0, now) }
         synchronized(f) {
             if (now - f[1] > 60_000) { f[0] = 0; f[1] = now }
@@ -172,8 +175,8 @@ object Host {
         synchronized(f) { return System.currentTimeMillis() - f[1] <= 60_000 && f[0] >= 5 }
     }
 
-    private fun approve(name: String, cid: String, ip: String): Boolean {
-        val req = PairRequest(name, cid, ip)
+    private fun approve(name: String, cid: String, ip: String, sas: String): Boolean {
+        val req = PairRequest(name, cid, ip, sas)
         synchronized(this) {
             if (request != null) return false
             request = req
@@ -189,7 +192,7 @@ object Host {
 
     private class Authed(val ch: SecureChannel, val cid: String, val name: String)
 
-    private fun authenticate(s: Socket, ip: String): Authed? {
+    private fun authenticate(s: Socket, ip: String, verified: AtomicBoolean): Authed? {
         if (blocked(ip)) return null
         if (handshakes.incrementAndGet() > 6) { handshakes.decrementAndGet(); return null }
         try {
@@ -210,8 +213,9 @@ object Host {
                 return null
             }
             if (!ready.contentEquals(Proto.READY)) { fail(ip); return null }
+            verified.set(true)
             if (pair) {
-                if (!approve(hello.name, hello.id, ip)) {
+                if (!approve(hello.name, hello.id, ip, ch.sas)) {
                     ch.send(byteArrayOf(Proto.DENY.toByte()))
                     return null
                 }
@@ -232,12 +236,19 @@ object Host {
 
     private fun handle(s: Socket) {
         var client: Client? = null
+        val verified = AtomicBoolean(false)
+        // quem não terminar o aperto de mão em 10 s é cortado (evita ocupar as vagas devagar)
+        val watchdog = object : TimerTask() {
+            override fun run() { if (!verified.get()) runCatching { s.close() } }
+        }
+        runCatching { timer?.schedule(watchdog, 10_000) }
         try {
             s.tcpNoDelay = true
             s.keepAlive = true
             if (!LanGuard.isLocalPeer(s.inetAddress)) return
             val ip = s.inetAddress.hostAddress ?: return
-            val a = authenticate(s, ip) ?: return
+            val a = authenticate(s, ip, verified) ?: return
+            if (clients.size >= MAX_CLIENTS) return
             val c = Client(a.cid, a.name, s, a.ch)
             client = c
             clients.filter { it.cid == a.cid }.forEach { drop(it) }
@@ -249,6 +260,7 @@ object Host {
             while (true) command(a.ch.recv())
         } catch (_: Exception) {
         } finally {
+            watchdog.cancel()
             client?.let { drop(it) }
             runCatching { s.close() }
         }
