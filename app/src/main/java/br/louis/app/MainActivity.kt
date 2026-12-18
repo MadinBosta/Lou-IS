@@ -314,6 +314,12 @@ class MainActivity : ComponentActivity() {
                 Button({ grantControl() }, Modifier.fillMaxWidth()) { Text("Ceder controle") }
                 TextButton({ shareScreen(false) }, Modifier.fillMaxWidth()) { Text("Só compartilhar a tela (sem controle)") }
                 if (!ControlService.enabled.value) {
+                    TextButton({
+                        startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                .setData(android.net.Uri.fromParts("package", packageName, null)),
+                        )
+                    }, Modifier.fillMaxWidth()) { Text("Abrir informações do app (liberar configurações restritas)") }
                     Text(
                         "Na primeira vez o Android pede para ativar o Lou-IS em Acessibilidade. Se a opção estiver " +
                             "bloqueada: Configurações > Apps > Lou-IS > ⋮ > Permitir configurações restritas.",
