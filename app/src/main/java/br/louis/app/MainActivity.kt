@@ -94,8 +94,8 @@ class MainActivity : ComponentActivity() {
                     val s = session
                     if (s != null) {
                         DisposableEffect(Unit) {
-                            setImmersive(true)
-                            onDispose { setImmersive(false) }
+                            setFullscreen(true)
+                            onDispose { setFullscreen(false) }
                         }
                         RemoteView(frame, info, sstate, s) { closeSession() }
                     } else {
@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun setImmersive(on: Boolean) {
+    private fun setFullscreen(on: Boolean) {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
             c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
